@@ -5,11 +5,10 @@ piszesz w plikach `.konar`, kompilator zamienia je na LLVM IR, a potem na
 obiekt, który jest linkowany przez `cc` albo `clang` do zwykłego programu
 wykonywalnego. Bez interpretera, bez maszyny wirtualnej, bez litości.
 
-Język powstał jako żart. Ma jedną wartość — 64-bitowe słowo — oraz surowe
+Ma jedną wartość — 64-bitowe słowo — oraz surowe
 wskaźniki. Tekst jest wyłącznie umową: to adres bajtów zakończonych zerem.
 Możesz pisać po dowolnym adresie, czytać dowolny bajt i modyfikować własny
-stos. Jeśli to zrobisz źle, proces dostanie `SIGSEGV`, a kompilator wypisze
-krótki żart o szczurze i zakończy program. Profesjonalizm.
+stos. Jeśli to zrobisz źle, proces dostanie `SIGSEGV`.
 
 ## Szybki start
 
@@ -38,36 +37,13 @@ cargo run --release -- build examples/hello.konar -o hello
 ./hello
 ```
 
-## Przykładowy program
-
-```text
-# komentarz zaczyna się od # (po białym znaku)
-wybierz gosc Nomad|Sarah|Hefajstos
-losuj punkty 1 100
-
-wypisz Dziś gościem koła jest:
-wypisz_tekst $gosc
-wypisz Punkty: $punkty
-
-powtórz 3
-  dodaj punkty 10
-  wypisz Punkty: $punkty
-koniec
-
-szczur_mówi Chrup chrup
-nomad wypisz Pozdrawiam
-pomoc losuj
-```
-
-`wypisz` wypisuje tekst i wstawia **liczby** za `$zmienna`. Aby wypisać tekst
-spod adresu, użyj `wypisz_tekst`. To jedyne miejsce, w którym język udaje, że
-wie, czym jest napis.
-
 ## Zasady języka
 
-- Jedna linijka to jedna komenda: `komenda argumenty`.
+- Jedna linijka to jedna komenda: `komenda argumenty;`.
+- Każda komenda kończy się średnikiem `;`, jak w C. Brak średnika to błąd kompilacji.
 - Wcięcia nie mają znaczenia, służą tylko czytelności.
 - Puste linijki oraz `#` po białym znaku są pomijane.
+- Średnik w tekście `wypisz`/`szczur_mówi` jest zwykłym znakiem, dopóki nie jest ostatni; końcowy średnik uzyskasz, pisząc `;;`.
 - Każda wartość to `i64`. Arytmetyka zawija się modulo 2⁶⁴.
 - Zmienne tworzysz przez `ustaw`, a czytasz przez `$nazwa`.
 - `&nazwa` daje adres komórki zmiennej; `&"tekst"` daje adres literału.
@@ -76,23 +52,24 @@ wie, czym jest napis.
 - Wyrażenia znają `+ - * / %`, porównania, `& | ^`, `<< >>`, `! ~` i nawiasy.
 - Nie ma typów. `dodaj` na wskaźniku przesuwa adres o liczbę bajtów.
 - Nie ma zakresów. Wszystkie zmienne są globalne.
+- as god intended.
 
 ### Sterowanie
 
 ```text
-powtórz 3
-  wypisz raz
-koniec
+powtórz 3;
+  wypisz raz;
+koniec;
 
-dopóki $x < 10
-  dodaj x 1
-koniec
+dopóki $x < 10;
+  dodaj x 1;
+koniec;
 
-jeśli $x == 10
-  wypisz dziesięć
-inaczej
-  wypisz nie dziesięć
-koniec
+jeśli $x == 10;
+  wypisz dziesięć;
+inaczej;
+  wypisz nie dziesięć;
+koniec;
 ```
 
 Dostępne są też `przerwij` (wyjście z pętli), `dalej` (następny obieg) oraz
@@ -101,17 +78,17 @@ Dostępne są też `przerwij` (wyjście z pętli), `dalej` (następny obieg) ora
 ### Pamięć i wskaźniki
 
 ```text
-alokuj bufor 64        # calloc(64, 1), adres w $bufor
-pisz $bufor 42         # zapis 64-bitowego słowa
-czytaj x $bufor        # odczyt 64-bitowego słowa
-pisz_bajt $bufor 65    # zapis jednego bajtu
-czytaj_bajt b $bufor   # odczyt jednego bajtu
-dlugosc n $bufor       # strlen
-wypisz_tekst $bufor    # puts
-wypisz_bajt 65         # putchar
-wczytaj_bajt b         # getchar (EOF = -1)
-wypisz_hex $bufor      # printf("0x%llx")
-zwolnij $bufor         # free
+alokuj bufor 64;        # calloc(64, 1), adres w $bufor
+pisz $bufor 42;         # zapis 64-bitowego słowa
+czytaj x $bufor;        # odczyt 64-bitowego słowa
+pisz_bajt $bufor 65;    # zapis jednego bajtu
+czytaj_bajt b $bufor;   # odczyt jednego bajtu
+dlugosc n $bufor;       # strlen
+wypisz_tekst $bufor;    # puts
+wypisz_bajt 65;         # putchar
+wczytaj_bajt b;         # getchar (EOF = -1)
+wypisz_hex $bufor;      # printf("0x%llx")
+zwolnij $bufor;         # free
 ```
 
 `alokuj` zeruje pamięć i zgłasza błąd przy ujemnym rozmiarze. Wszystkie
@@ -125,9 +102,7 @@ Gałęzi. Skoro język potrafi uruchomić Brainfucka, jest Turing-zupełny.
 
 ### Bezpieczeństwo
 
-Nie ma go. Jeśli program dotknie nie swojego adresu, runtime instaluje
-obsługę `SIGSEGV`, `SIGBUS` i `SIGABRT`, wypisuje komunikat o szczurze i
-kończy proces kodem 1.
+Nie ma go.
 
 ## Komendy
 
@@ -138,8 +113,8 @@ Pełna lista komend z opisem, składnią i przykładem jest w pliku
 W programie `.konar`:
 
 ```text
-pomoc            # lista wszystkich komend
-pomoc losuj      # opis jednej komendy
+pomoc;            # lista wszystkich komend
+pomoc losuj;      # opis jednej komendy
 ```
 
 Z terminala:
@@ -181,6 +156,8 @@ Opcje:
 | `src/error.rs` | Wspólny typ błędu z numerem linii. |
 | `src/main.rs` | CLI i orkiestracja kompilacji. |
 | `examples/` | Programy przykładowe, w tym interpreter Brainfucka. |
+| `LICENSE` | Tekst licencji Apache License 2.0. |
+| `NOTICE` | Atrybucja oryginalnej implementacji i autora. |
 
 Kompilator nie ma zależności poza `inkwell`. LLVM wykonuje całą brudną
 robotę, a my tylko udajemy, że wiemy, co robimy.
@@ -190,6 +167,7 @@ robotę, a my tylko udajemy, że wiemy, co robimy.
 - `wypisz` zawsze dokłada znak nowej linii, bo `printf` jest zbyt cywilizowany.
 - `wypisz` traktuje `$` jako interpolację liczby; żeby wypisać dolara, napisz `\$`.
 - `%` w tekście `wypisz` jest escapowany do `%%`, więc nie zjesz formatu.
+- `wypisz a;b;` wypisze `a;b`; ostatni średnik jest terminatorem, nie tekstem.
 - `losuj` przy odwróconym zakresie kończy program błędem runtime.
 - Dzielenie przez zero i `INT64_MIN / -1` kończą program błędem runtime.
 - `nomad` wywołuje dokładnie jedną komendę i zawsze dopisuje
@@ -198,9 +176,17 @@ robotę, a my tylko udajemy, że wiemy, co robimy.
 - `szczur_mówi` nie interpoluje zmiennych; to tekst dosłowny.
 - Kolejność deklaracji w LLVM jest posortowana, więc `ir` jest powtarzalny.
 
-## Pomysły na przyszłość
+## Zastosowanie AI
 
-- Własne funkcje i etykiety.
-- Struktury i tablice jako lukier nad wskaźnikami.
-- Wbudowany asembler inline.
-- Więcej szczurów.
+Projekt został zrobiony przez Deepseeka. Dziękujemy więc Chińczykom, za stałe wsparcie naszego koła naukowego KoNaR.
+
+## Historia i licencja
+
+Pierwotna wersję Gałęzi napisał **Damian Rados**: interpreter w Pythonie z
+komendami `wypisz`, `ustaw`, `dodaj`, `losuj`, `wybierz`, `powtórz`,
+`szczur_mówi`, `nomad` i `wezwij_szczura`.
+
+Obecna wersja jest niezależnym kompilatorem AOT do LLVM, przepisanym w Rust.
+
+Kod obecnej wersji jest udostępniany na licencji **Apache License 2.0**
+(pełny tekst w pliku [`LICENSE`](LICENSE)).

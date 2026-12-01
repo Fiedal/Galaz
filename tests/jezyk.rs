@@ -38,7 +38,7 @@ fn stderr(out: &Output) -> String {
 
 #[test]
 fn wypisuje_tekst_i_liczby() {
-    let out = uruchom("ustaw x 5\nwypisz x = $x\nwypisz 100%\n");
+    let out = uruchom("ustaw x 5;\nwypisz x = $x;\nwypisz 100%;\n");
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stdout(&out), "x = 5\n100%\n");
 }
@@ -46,7 +46,7 @@ fn wypisuje_tekst_i_liczby() {
 #[test]
 fn wyrazenia_i_pierwszenstwo() {
     let out = uruchom(
-        "ustaw a 2 + 3 * 4\nwypisz $a\nustaw b (2 + 3) * 4\nwypisz $b\nustaw c 1 << 5 | 3\nwypisz $c\nustaw d -7 / 2\nwypisz $d\n",
+        "ustaw a 2 + 3 * 4;\nwypisz $a;\nustaw b (2 + 3) * 4;\nwypisz $b;\nustaw c 1 << 5 | 3;\nwypisz $c;\nustaw d -7 / 2;\nwypisz $d;\n",
     );
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stdout(&out), "14\n20\n35\n-3\n");
@@ -55,7 +55,7 @@ fn wyrazenia_i_pierwszenstwo() {
 #[test]
 fn petle_i_warunki() {
     let out = uruchom(
-        "ustaw i 0\ndopóki $i < 3\n  dodaj i 1\n  jeśli $i == 2\n    dalej\n  koniec\n  wypisz $i\nkoniec\npowtórz 2\n  wypisz raz\nkoniec\n",
+        "ustaw i 0;\ndopóki $i < 3;\n  dodaj i 1;\n  jeśli $i == 2;\n    dalej;\n  koniec;\n  wypisz $i;\nkoniec;\npowtórz 2;\n  wypisz raz;\nkoniec;\n",
     );
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stdout(&out), "1\n3\nraz\nraz\n");
@@ -64,7 +64,7 @@ fn petle_i_warunki() {
 #[test]
 fn przerwij_wychodzi_z_petli() {
     let out = uruchom(
-        "ustaw i 0\ndopóki 1\n  dodaj i 1\n  jeśli $i == 4\n    przerwij\n  koniec\nkoniec\nwypisz $i\n",
+        "ustaw i 0;\ndopóki 1;\n  dodaj i 1;\n  jeśli $i == 4;\n    przerwij;\n  koniec;\nkoniec;\nwypisz $i;\n",
     );
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stdout(&out), "4\n");
@@ -73,7 +73,7 @@ fn przerwij_wychodzi_z_petli() {
 #[test]
 fn wskazniki_i_alokacja() {
     let out = uruchom(
-        "alokuj q 32\npisz $q 4242\nczytaj v $q\nwypisz $v\npisz_bajt $q + 8 65\nczytaj_bajt b $q + 8\nwypisz_bajt $b\nwypisz\ndlugosc n $q + 8\nwypisz $n\nzwolnij $q\n",
+        "alokuj q 32;\npisz $q 4242;\nczytaj v $q;\nwypisz $v;\npisz_bajt $q + 8 65;\nczytaj_bajt b $q + 8;\nwypisz_bajt $b;\nwypisz;\ndlugosc n $q + 8;\nwypisz $n;\nzwolnij $q;\n",
     );
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stdout(&out), "4242\nA\n1\n");
@@ -81,14 +81,15 @@ fn wskazniki_i_alokacja() {
 
 #[test]
 fn adres_zmiennej_i_deref() {
-    let out = uruchom("ustaw x 77\nustaw p &x\npisz $p 88\nwypisz $x\nustaw y *$p\nwypisz $y\n");
+    let out =
+        uruchom("ustaw x 77;\nustaw p &x;\npisz $p 88;\nwypisz $x;\nustaw y *$p;\nwypisz $y;\n");
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stdout(&out), "88\n88\n");
 }
 
 #[test]
 fn wybor_i_losowanie_sa_powtarzalne() {
-    let zrodlo = "losuj x 1 100\nwypisz $x\nwybierz g a|b|c\nwypisz_tekst $g\n";
+    let zrodlo = "losuj x 1 100;\nwypisz $x;\nwybierz g a|b|c;\nwypisz_tekst $g;\n";
     let a = uruchom(zrodlo);
     let b = uruchom(zrodlo);
     assert!(a.status.success(), "{}", stderr(&a));
@@ -110,7 +111,7 @@ fn brainfuck_jest_zupełny() {
 
 #[test]
 fn blad_skladni_podaje_linie() {
-    let out = uruchom("ustaw x 1\nwypisz $nie_ma\n");
+    let out = uruchom("ustaw x 1;\nwypisz $nie_ma;\n");
     assert!(!out.status.success());
     let e = stderr(&out);
     assert!(e.contains("linia 2"), "{e}");
@@ -119,28 +120,28 @@ fn blad_skladni_podaje_linie() {
 
 #[test]
 fn nieznana_komenda_to_blad() {
-    let out = uruchom("tańcz");
+    let out = uruchom("tańcz;");
     assert!(!out.status.success());
     assert!(stderr(&out).contains("Bredzisz"), "{}", stderr(&out));
 }
 
 #[test]
 fn niezamkniety_blok_to_blad() {
-    let out = uruchom("powtórz 2\nwypisz raz\n");
+    let out = uruchom("powtórz 2;\nwypisz raz;\n");
     assert!(!out.status.success());
     assert!(stderr(&out).contains("koniec"), "{}", stderr(&out));
 }
 
 #[test]
 fn dodaj_wymaga_istniejacej_zmiennej() {
-    let out = uruchom("dodaj x 1\n");
+    let out = uruchom("dodaj x 1;\n");
     assert!(!out.status.success());
     assert!(stderr(&out).contains("nie istnieje"), "{}", stderr(&out));
 }
 
 #[test]
 fn dzielenie_przez_zero_konczy_program() {
-    let out = uruchom("ustaw x 1\nustaw y 0\nustaw z $x / $y\nwypisz $z\n");
+    let out = uruchom("ustaw x 1;\nustaw y 0;\nustaw z $x / $y;\nwypisz $z;\n");
     assert!(!out.status.success());
     assert!(stderr(&out).contains("Szczur"), "{}", stderr(&out));
 }
@@ -148,10 +149,26 @@ fn dzielenie_przez_zero_konczy_program() {
 #[test]
 fn wypisz_tekst_i_dlugosc() {
     let out = uruchom(
-        "ustaw s \"zażółć\"\nwypisz_tekst $s\ndlugosc n $s\nwypisz $n\nwypisz koszt: \\$5\n",
+        "ustaw s \"zażółć\";\nwypisz_tekst $s;\ndlugosc n $s;\nwypisz $n;\nwypisz koszt: \\$5;\n",
     );
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stdout(&out), "zażółć\n10\nkoszt: $5\n");
+}
+
+#[test]
+fn brak_srednika_to_blad() {
+    let out = uruchom("ustaw x 1\nwypisz $x;\n");
+    assert!(!out.status.success());
+    let e = stderr(&out);
+    assert!(e.contains("linia 1"), "{e}");
+    assert!(e.contains(";"), "{e}");
+}
+
+#[test]
+fn sredniki_w_tekscie_sa_mozliwe() {
+    let out = uruchom("wypisz a;b;\nwypisz koniec;;\nustaw s \"a;b\";\nwypisz_tekst $s;\n");
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "a;b\nkoniec;\na;b\n");
 }
 
 #[test]

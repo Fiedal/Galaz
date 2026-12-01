@@ -1,16 +1,16 @@
 # Rzeczy, które nie mają nic wspólnego z Turingiem.
-wybierz gosc Nomad|Sarah|Hefajstos
-losuj punkty 1 100
+wybierz gosc Nomad|Sarah|Hefajstos;
+losuj punkty 1 100;
 
-wypisz Dziś gościem koła jest:
-wypisz_tekst $gosc
-wypisz Punkty: $punkty
+wypisz Dziś gościem koła jest:;
+wypisz_tekst $gosc;
+wypisz Punkty: $punkty;
 
-powtórz 3
-  dodaj punkty 10
-  wypisz Punkty: $punkty
-koniec
+powtórz 3;
+  dodaj punkty 10;
+  wypisz Punkty: $punkty;
+koniec;
 
-szczur_mówi Chrup chrup, jeszcze jedna noc w piwnicy
-nomad wypisz Pozdrawiam z pętli
-pomoc losuj
+szczur_mówi Chrup chrup, jeszcze jedna noc w piwnicy;
+nomad wypisz Pozdrawiam z pętli;
+pomoc losuj;

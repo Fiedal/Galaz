@@ -1,34 +1,34 @@
 # Surowa pamięć: alokacja, zapis słowa, odczyt bajtów.
-alokuj bufor 64
+alokuj bufor 64;
 
 # Słowo 64-bitowe pod adresem bufora.
-pisz $bufor 0x00414243
-czytaj slowo $bufor
-wypisz_hex $slowo
+pisz $bufor 0x00414243;
+czytaj slowo $bufor;
+wypisz_hex $slowo;
 
 # Ten sam obszar czytany bajt po bajcie.
-ustaw p $bufor
-powtórz 3
-  czytaj_bajt b $p
-  wypisz_bajt $b
-  dodaj p 1
-koniec
-wypisz
+ustaw p $bufor;
+powtórz 3;
+  czytaj_bajt b $p;
+  wypisz_bajt $b;
+  dodaj p 1;
+koniec;
+wypisz;
 
 # Tekst można wpisać ręcznie i odczytać przez wypisz_tekst.
-pisz_bajt $bufor 75
-pisz_bajt $bufor + 1 111
-pisz_bajt $bufor + 2 78
-pisz_bajt $bufor + 3 97
-pisz_bajt $bufor + 4 114
-pisz_bajt $bufor + 5 0
-wypisz_tekst $bufor
+pisz_bajt $bufor 75;
+pisz_bajt $bufor + 1 111;
+pisz_bajt $bufor + 2 78;
+pisz_bajt $bufor + 3 97;
+pisz_bajt $bufor + 4 114;
+pisz_bajt $bufor + 5 0;
+wypisz_tekst $bufor;
 
 # Adres zmiennej też jest liczbą.
-ustaw x 1234
-ustaw adres &x
-wypisz_hex $adres
-czytaj kopia $adres
-wypisz Kopia przez wskaźnik: $kopia
+ustaw x 1234;
+ustaw adres &x;
+wypisz_hex $adres;
+czytaj kopia $adres;
+wypisz Kopia przez wskaźnik: $kopia;
 
-zwolnij $bufor
+zwolnij $bufor;

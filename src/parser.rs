@@ -16,7 +16,7 @@ pub struct Parsed {
 type Blok = (Vec<Stmt>, Option<(usize, String)>);
 
 pub fn parsuj(zrodlo: &str) -> Wynik<Parsed> {
-    let linie = wczytaj_linie(zrodlo);
+    let linie = wczytaj_linie(zrodlo)?;
     let mut parser = Parser {
         linie,
         pos: 0,
@@ -376,15 +376,36 @@ impl Parser {
     }
 }
 
-fn wczytaj_linie(zrodlo: &str) -> Vec<Linia> {
-    zrodlo
-        .lines()
-        .enumerate()
-        .map(|(i, raw)| Linia {
-            nr: i + 1,
-            tekst: usun_komentarz(raw).trim().to_string(),
-        })
-        .collect()
+fn wczytaj_linie(zrodlo: &str) -> Wynik<Vec<Linia>> {
+    let mut linie = Vec::new();
+
+    for (i, raw) in zrodlo.lines().enumerate() {
+        let nr = i + 1;
+        let bez_komentarza = usun_komentarz(raw);
+        let przycieta = bez_komentarza.trim();
+
+        if przycieta.is_empty() {
+            linie.push(Linia {
+                nr,
+                tekst: String::new(),
+            });
+            continue;
+        }
+
+        let Some(bez_srednika) = przycieta.strip_suffix(';') else {
+            return Err(Blad::nowy(
+                nr,
+                "brak ';' na końcu komendy. Teraz jesteśmy C, nie Python.",
+            ));
+        };
+
+        linie.push(Linia {
+            nr,
+            tekst: bez_srednika.trim_end().to_string(),
+        });
+    }
+
+    Ok(linie)
 }
 
 fn usun_komentarz(linia: &str) -> String {

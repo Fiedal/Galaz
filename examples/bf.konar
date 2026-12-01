@@ -1,80 +1,80 @@
 # Interpreter Brainfucka w Gałęzi. Dowód, że język jest zupełny.
 # Taśma jest surową pamięcią z alokuj, a wskaźnik to zwykła liczba.
 
-ustaw prog "++++++++++[>+++++++>++++++++++>+++>+<<<<-]>++.>+.+++++++..+++.>++.<<+++++++++++++++.>.+++.------.--------.>+.>."
-dlugosc n $prog
-alokuj tasma 30000
-ustaw p 0
-ustaw i 0
+ustaw prog "++++++++++[>+++++++>++++++++++>+++>+<<<<-]>++.>+.+++++++..+++.>++.<<+++++++++++++++.>.+++.------.--------.>+.>.";
+dlugosc n $prog;
+alokuj tasma 30000;
+ustaw p 0;
+ustaw i 0;
 
-dopóki $i < $n
-  czytaj_bajt c $prog + $i
+dopóki $i < $n;
+  czytaj_bajt c $prog + $i;
 
-  jeśli $c == 43
-    czytaj_bajt v $tasma + $p
-    dodaj v 1
-    pisz_bajt $tasma + $p $v
-  inaczej
-    jeśli $c == 45
-      czytaj_bajt v $tasma + $p
-      dodaj v -1
-      pisz_bajt $tasma + $p $v
-    inaczej
-      jeśli $c == 62
-        dodaj p 1
-      inaczej
-        jeśli $c == 60
-          dodaj p -1
-        inaczej
-          jeśli $c == 46
-            czytaj_bajt v $tasma + $p
-            wypisz_bajt $v
-          inaczej
-            jeśli $c == 44
-              wczytaj_bajt v
-              pisz_bajt $tasma + $p $v
-            inaczej
-              jeśli $c == 91
-                czytaj_bajt v $tasma + $p
-                jeśli $v == 0
-                  ustaw gleb 1
-                  dopóki $gleb > 0
-                    dodaj i 1
-                    czytaj_bajt c $prog + $i
-                    jeśli $c == 91
-                      dodaj gleb 1
-                    inaczej
-                      jeśli $c == 93
-                        dodaj gleb -1
-                      koniec
-                    koniec
-                  koniec
-                koniec
-              inaczej
-                jeśli $c == 93
-                  czytaj_bajt v $tasma + $p
-                  jeśli $v != 0
-                    ustaw gleb 1
-                    dopóki $gleb > 0
-                      dodaj i -1
-                      czytaj_bajt c $prog + $i
-                      jeśli $c == 93
-                        dodaj gleb 1
-                      inaczej
-                        jeśli $c == 91
-                          dodaj gleb -1
-                        koniec
-                      koniec
-                    koniec
-                  koniec
-                koniec
-              koniec
-            koniec
-          koniec
-        koniec
-      koniec
-    koniec
-  koniec
+  jeśli $c == 43;
+    czytaj_bajt v $tasma + $p;
+    dodaj v 1;
+    pisz_bajt $tasma + $p $v;
+  inaczej;
+    jeśli $c == 45;
+      czytaj_bajt v $tasma + $p;
+      dodaj v -1;
+      pisz_bajt $tasma + $p $v;
+    inaczej;
+      jeśli $c == 62;
+        dodaj p 1;
+      inaczej;
+        jeśli $c == 60;
+          dodaj p -1;
+        inaczej;
+          jeśli $c == 46;
+            czytaj_bajt v $tasma + $p;
+            wypisz_bajt $v;
+          inaczej;
+            jeśli $c == 44;
+              wczytaj_bajt v;
+              pisz_bajt $tasma + $p $v;
+            inaczej;
+              jeśli $c == 91;
+                czytaj_bajt v $tasma + $p;
+                jeśli $v == 0;
+                  ustaw gleb 1;
+                  dopóki $gleb > 0;
+                    dodaj i 1;
+                    czytaj_bajt c $prog + $i;
+                    jeśli $c == 91;
+                      dodaj gleb 1;
+                    inaczej;
+                      jeśli $c == 93;
+                        dodaj gleb -1;
+                      koniec;
+                    koniec;
+                  koniec;
+                koniec;
+              inaczej;
+                jeśli $c == 93;
+                  czytaj_bajt v $tasma + $p;
+                  jeśli $v != 0;
+                    ustaw gleb 1;
+                    dopóki $gleb > 0;
+                      dodaj i -1;
+                      czytaj_bajt c $prog + $i;
+                      jeśli $c == 93;
+                        dodaj gleb 1;
+                      inaczej;
+                        jeśli $c == 91;
+                          dodaj gleb -1;
+                        koniec;
+                      koniec;
+                    koniec;
+                  koniec;
+                koniec;
+              koniec;
+            koniec;
+          koniec;
+        koniec;
+      koniec;
+    koniec;
+  koniec;
 
-  dodaj i 1
-koniec
+  dodaj i 1;
+koniec;

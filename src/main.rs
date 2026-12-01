@@ -240,6 +240,7 @@ Opcje:
   --zachowaj       zostaw pliki tymczasowe
   --cc PROGRAM     kompilator C do linkowania (domyślnie cc, potem clang)
 
+Każda komenda kończy się średnikiem, jak w C. Jedna komenda na linię.
 Wartości są 64-bitowe. Tekst to adres bajtów zakończonych zerem.
 Wskaźniki są surowe. Szczur nie odpowiada za segfaulty."#
     );

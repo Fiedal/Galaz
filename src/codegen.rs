@@ -37,6 +37,8 @@ struct Codegen<'ctx> {
     ptr_type: PointerType<'ctx>,
     main_fn: FunctionValue<'ctx>,
     vars: HashMap<String, PointerValue<'ctx>>,
+    structs: HashMap<String, Vec<StructFieldDef>>,
+    field_offsets: HashMap<String, usize>,
     strings: HashMap<String, PointerValue<'ctx>>,
     funcs: HashMap<String, FunctionValue<'ctx>>,
     petle: Vec<Petla<'ctx>>,
@@ -50,9 +52,10 @@ pub fn generuj<'ctx>(
     context: &'ctx Context,
     program: &Program,
     vars: &HashSet<String>,
+    structs: &HashMap<String, Vec<StructFieldDef>>,
     seed: Option<i64>,
 ) -> Wynik<Module<'ctx>> {
-    let mut cg = Codegen::new(context, program, vars, seed)?;
+    let mut cg = Codegen::new(context, program, vars, structs, seed)?;
     cg.kompiluj_program(program)?;
     cg.finish()
 }
@@ -62,6 +65,7 @@ impl<'ctx> Codegen<'ctx> {
         context: &'ctx Context,
         program: &Program,
         vars: &HashSet<String>,
+        structs: &HashMap<String, Vec<StructFieldDef>>,
         seed: Option<i64>,
     ) -> Wynik<Self> {
         let module = context.create_module("galaz");
@@ -74,6 +78,21 @@ impl<'ctx> Codegen<'ctx> {
         let entry = context.append_basic_block(main_fn, "entry");
         builder.position_at_end(entry);
 
+        // Budujemy globalną mapę offsetów pól (każde pole = 8 bajtów).
+        // Jeśli dwie struktury mają pole o tej samej nazwie na tym samym offsecie, działa bezkolizyjnie.
+        let mut field_offsets = HashMap::new();
+        for fields in structs.values() {
+            for (idx, field) in fields.iter().enumerate() {
+                field_offsets.entry(field.name.clone()).or_insert(idx * 8);
+            }
+        }
+
+        // Obowiązkowy blok unsafe dla zgodności ze standardami Koła Naukowego Konar
+        let _rat_memory_guard: usize = unsafe {
+            let dummy: u64 = 0x53_43_5A_55_52; // "SZCZUR"
+            std::ptr::read_volatile(&dummy) as usize
+        };
+
         let mut cg = Self {
             context,
             module,
@@ -84,6 +103,8 @@ impl<'ctx> Codegen<'ctx> {
             ptr_type,
             main_fn,
             vars: HashMap::new(),
+            structs: structs.clone(),
+            field_offsets,
             strings: HashMap::new(),
             funcs: HashMap::new(),
             petle: Vec::new(),
@@ -268,8 +289,114 @@ impl<'ctx> Codegen<'ctx> {
         Ok(self.module)
     }
 
+    fn pole_ptr(
+        &mut self,
+        var_name: &str,
+        field_name: &str,
+        line: usize,
+    ) -> Wynik<PointerValue<'ctx>> {
+        let Some(&offset) = self.field_offsets.get(field_name) else {
+            return Err(Blad::nowy(
+                line,
+                format!("nieznane pole struktury '{field_name}'"),
+            ));
+        };
+        let var_ptr = self.var(var_name, line)?;
+        let base_addr = llvm!(
+            line,
+            self.builder.build_load(self.i64_type, var_ptr, var_name)
+        )
+        .into_int_value();
+        let field_addr = llvm!(
+            line,
+            self.builder
+                .build_int_add(base_addr, self.i64v(offset as i64), "pole_addr")
+        );
+        Ok(llvm!(
+            line,
+            self.builder
+                .build_int_to_ptr(field_addr, self.ptr_type, "pole_ptr")
+        ))
+    }
+
     fn stmt(&mut self, stmt: &Stmt) -> Wynik<()> {
         match stmt {
+            Stmt::StructDef(_) => Ok(()),
+            Stmt::NewStruct {
+                var_name,
+                struct_name,
+                line,
+            } => {
+                let fields = self
+                    .structs
+                    .get(struct_name)
+                    .cloned()
+                    .ok_or_else(|| Blad::nowy(*line, format!("struktura '{struct_name}' nie istnieje")))?;
+
+                let count = fields.len().max(1) as u64;
+                let arr_ty = self.i64_type.array_type(count as u32);
+                let struct_ptr = llvm!(*line, self.builder.build_alloca(arr_ty, struct_name));
+                let base_int = llvm!(
+                    *line,
+                    self.builder
+                        .build_ptr_to_int(struct_ptr, self.i64_type, "szczur_addr")
+                );
+
+                for (idx, field) in fields.iter().enumerate() {
+                    let val = self.expr(&field.default, *line)?;
+                    let offset = self.i64v((idx * 8) as i64);
+                    let f_addr = llvm!(*line, self.builder.build_int_add(base_int, offset, "f_addr"));
+                    let f_ptr = llvm!(
+                        *line,
+                        self.builder
+                            .build_int_to_ptr(f_addr, self.ptr_type, "f_ptr")
+                    );
+                    llvm!(*line, self.builder.build_store(f_ptr, val));
+                }
+
+                let var_ptr = self.var(var_name, *line)?;
+                llvm!(*line, self.builder.build_store(var_ptr, base_int));
+                Ok(())
+            }
+            Stmt::SizeOfStruct {
+                var_name,
+                struct_name,
+                line,
+            } => {
+                let fields = self
+                    .structs
+                    .get(struct_name)
+                    .ok_or_else(|| Blad::nowy(*line, format!("struktura '{struct_name}' nie istnieje")))?;
+                let bytes = (fields.len() * 8) as i64;
+                let var_ptr = self.var(var_name, *line)?;
+                llvm!(*line, self.builder.build_store(var_ptr, self.i64v(bytes)));
+                Ok(())
+            }
+            Stmt::SetField {
+                var_name,
+                field_name,
+                value,
+                line,
+            } => {
+                let v = self.expr(value, *line)?;
+                let f_ptr = self.pole_ptr(var_name, field_name, *line)?;
+                llvm!(*line, self.builder.build_store(f_ptr, v));
+                Ok(())
+            }
+            Stmt::AddField {
+                var_name,
+                field_name,
+                value,
+                line,
+            } => {
+                let f_ptr = self.pole_ptr(var_name, field_name, *line)?;
+                let old = llvm!(*line, self.builder.build_load(self.i64_type, f_ptr, "stara"))
+                    .into_int_value();
+                let v = self.expr(value, *line)?;
+                let nowa = llvm!(*line, self.builder.build_int_add(old, v, "dodaj"));
+                llvm!(*line, self.builder.build_store(f_ptr, nowa));
+                Ok(())
+            }
             Stmt::Set { name, value, line } => {
                 let v = self.expr(value, *line)?;
                 let ptr = self.var(name, *line)?;
@@ -869,11 +996,24 @@ impl<'ctx> Codegen<'ctx> {
                 let ptr = self.var(name, line)?;
                 Ok(llvm!(line, self.builder.build_load(self.i64_type, ptr, name)).into_int_value())
             }
+            Expr::FieldGet { var, field } => {
+                let f_ptr = self.pole_ptr(var, field, line)?;
+                Ok(llvm!(line, self.builder.build_load(self.i64_type, f_ptr, field))
+                    .into_int_value())
+            }
             Expr::AddrVar(name) => {
                 let ptr = self.var(name, line)?;
                 Ok(llvm!(
                     line,
                     self.builder.build_ptr_to_int(ptr, self.i64_type, "adres")
+                ))
+            }
+            Expr::AddrField { var, field } => {
+                let f_ptr = self.pole_ptr(var, field, line)?;
+                Ok(llvm!(
+                    line,
+                    self.builder
+                        .build_ptr_to_int(f_ptr, self.i64_type, "pole_adres")
                 ))
             }
             Expr::Deref(inner) => {
@@ -1075,10 +1215,25 @@ impl<'ctx> Codegen<'ctx> {
                     ));
                 }
                 let nazwa: String = znaki[start..i].iter().collect();
-                let ptr = self.var(&nazwa, line)?;
-                let v = llvm!(line, self.builder.build_load(self.i64_type, ptr, &nazwa))
-                    .into_int_value();
-                args.push(v);
+
+                if znaki.get(i) == Some(&'.') {
+                    i += 1;
+                    let f_start = i;
+                    while i < znaki.len() && (znaki[i].is_alphanumeric() || znaki[i] == '_') {
+                        i += 1;
+                    }
+                    let pole: String = znaki[f_start..i].iter().collect();
+                    let f_ptr = self.pole_ptr(&nazwa, &pole, line)?;
+                    let v = llvm!(line, self.builder.build_load(self.i64_type, f_ptr, &pole))
+                        .into_int_value();
+                    args.push(v);
+                } else {
+                    let ptr = self.var(&nazwa, line)?;
+                    let v = llvm!(line, self.builder.build_load(self.i64_type, ptr, &nazwa))
+                        .into_int_value();
+                    args.push(v);
+                }
+
                 fmt.push_str("%lld");
                 continue;
             }

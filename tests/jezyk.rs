@@ -202,3 +202,26 @@ fn pomoc_i_dokumentacja_znaja_komendy() {
         assert!(tekst.contains(komenda), "brak {komenda} w dokumentacji");
     }
 }
+#[test]
+fn struktury_szczur_dzialaja() {
+    let kod = "\
+szczur Punkt {
+    x 5;
+    y 10;
+};
+nowy_szczur p Punkt;
+wypisz $p.x $p.y;
+ustaw p.x 20;
+dodaj p.y 7;
+ustaw suma $p.x + $p.y;
+wypisz $suma;
+ustaw adr &p.x;
+pisz $adr 100;
+wypisz $p.x;
+rozmiar sz Punkt;
+wypisz $sz;
+";
+    let out = uruchom(kod);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "5 10\n37\n100\n16\n");
+}

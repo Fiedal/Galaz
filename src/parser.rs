@@ -1,6 +1,6 @@
 use crate::ast::*;
 use crate::error::{Blad, Wynik};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone)]
 struct Linia {
@@ -11,6 +11,7 @@ struct Linia {
 pub struct Parsed {
     pub program: Program,
     pub vars: HashSet<String>,
+    pub structs: HashMap<String, Vec<StructFieldDef>>,
 }
 
 type Blok = (Vec<Stmt>, Option<(usize, String)>);
@@ -21,6 +22,7 @@ pub fn parsuj(zrodlo: &str) -> Wynik<Parsed> {
         linie,
         pos: 0,
         vars: HashSet::new(),
+        structs: HashMap::new(),
         nomad_depth: 0,
     };
 
@@ -29,11 +31,12 @@ pub fn parsuj(zrodlo: &str) -> Wynik<Parsed> {
         return Err(Blad::nowy(nr, format!("nieoczekiwany '{slowo}'")));
     }
 
-    sprawdz_stmts(&stmts, &parser.vars)?;
+    sprawdz_stmts(&stmts, &parser.vars, &parser.structs)?;
 
     Ok(Parsed {
         program: Program { stmts },
         vars: parser.vars,
+        structs: parser.structs,
     })
 }
 
@@ -41,6 +44,7 @@ struct Parser {
     linie: Vec<Linia>,
     pos: usize,
     vars: HashSet<String>,
+    structs: HashMap<String, Vec<StructFieldDef>>,
     nomad_depth: usize,
 }
 
@@ -75,6 +79,7 @@ impl Parser {
 
             self.pos += 1;
             let stmt = match slowo {
+                "szczur" => self.parse_szczur(nr, &tekst)?,
                 "powtórz" => {
                     let (_, reszta) = podziel(&tekst);
                     let count = parse_jedno(reszta, nr)?;
@@ -174,28 +179,158 @@ impl Parser {
         }
     }
 
+    fn parse_szczur(&mut self, nr: usize, tekst: &str) -> Wynik<Stmt> {
+        let (_, reszta) = podziel(tekst);
+        let reszta = reszta.trim();
+        let Some(przed_klamra) = reszta.strip_suffix('{') else {
+            return Err(Blad::nowy(
+                nr,
+                "oczekiwano 'szczur <Nazwa> {' na początku definicji struktury",
+            ));
+        };
+        let struct_name = przed_klamra.trim();
+        if !poprawna_nazwa(struct_name) {
+            return Err(Blad::nowy(
+                nr,
+                format!("'{struct_name}' nie jest poprawną nazwą struktury szczur"),
+            ));
+        }
+        if self.structs.contains_key(struct_name) {
+            return Err(Blad::nowy(
+                nr,
+                format!("struktura '{struct_name}' została już zdefiniowana"),
+            ));
+        }
+
+        let mut fields = Vec::new();
+        let mut seen_fields = HashSet::new();
+
+        loop {
+            while self.pos < self.linie.len() && self.linie[self.pos].tekst.is_empty() {
+                self.pos += 1;
+            }
+            if self.pos >= self.linie.len() {
+                return Err(Blad::nowy(
+                    nr,
+                    format!("niezamknięta definicja 'szczur {struct_name}' — brak '}};'"),
+                ));
+            }
+
+            let l_nr = self.linie[self.pos].nr;
+            let l_tekst = self.linie[self.pos].tekst.trim().to_string();
+            self.pos += 1;
+
+            if l_tekst == "}" {
+                break;
+            }
+
+            let (field_name, default_str) = podziel(&l_tekst);
+            if !poprawna_nazwa(field_name) {
+                return Err(Blad::nowy(
+                    l_nr,
+                    format!("'{field_name}' nie jest poprawną nazwą pola w strukturze '{struct_name}'"),
+                ));
+            }
+            if !seen_fields.insert(field_name.to_string()) {
+                return Err(Blad::nowy(
+                    l_nr,
+                    format!("zduplikowane pole '{field_name}' w strukturze '{struct_name}'"),
+                ));
+            }
+
+            let default = if default_str.trim().is_empty() {
+                Expr::Int(0)
+            } else {
+                parse_jedno(default_str, l_nr)?
+            };
+
+            fields.push(StructFieldDef {
+                name: field_name.to_string(),
+                default,
+            });
+        }
+
+        self.structs.insert(struct_name.to_string(), fields.clone());
+
+        Ok(Stmt::StructDef(StructDef {
+            name: struct_name.to_string(),
+            fields,
+            line: nr,
+        }))
+    }
+
     fn parse_command_text(&mut self, nr: usize, tekst: &str) -> Wynik<Stmt> {
         let (slowo, reszta) = podziel(tekst);
 
         match slowo {
-            "ustaw" => {
-                let (name, wartosc) = nazwa_i_reszta(reszta, nr, "ustaw")?;
-                let value = parse_jedno(wartosc, nr)?;
-                self.vars.insert(name.clone());
-                Ok(Stmt::Set {
-                    name,
-                    value,
+            "nowy_szczur" => {
+                let (var_name, dalej) = nazwa_i_reszta(reszta, nr, "nowy_szczur")?;
+                let struct_name = dalej.trim();
+                if !poprawna_nazwa(struct_name) {
+                    return Err(Blad::nowy(
+                        nr,
+                        format!("'{struct_name}' nie jest poprawną nazwą struktury"),
+                    ));
+                }
+                self.vars.insert(var_name.clone());
+                Ok(Stmt::NewStruct {
+                    var_name,
+                    struct_name: struct_name.to_string(),
                     line: nr,
                 })
             }
-            "dodaj" => {
-                let (name, wartosc) = nazwa_i_reszta(reszta, nr, "dodaj")?;
-                let value = parse_jedno(wartosc, nr)?;
-                Ok(Stmt::Add {
-                    name,
-                    value,
+            "rozmiar" => {
+                let (var_name, dalej) = nazwa_i_reszta(reszta, nr, "rozmiar")?;
+                let struct_name = dalej.trim();
+                if !poprawna_nazwa(struct_name) {
+                    return Err(Blad::nowy(
+                        nr,
+                        format!("'{struct_name}' nie jest poprawną nazwą struktury"),
+                    ));
+                }
+                self.vars.insert(var_name.clone());
+                Ok(Stmt::SizeOfStruct {
+                    var_name,
+                    struct_name: struct_name.to_string(),
                     line: nr,
                 })
+            }
+            "ustaw" => {
+                let (cel, wartosc) = cel_i_reszta(reszta, nr, "ustaw")?;
+                let value = parse_jedno(wartosc, nr)?;
+                if let Some((var_name, field_name)) = cel.split_once('.') {
+                    Ok(Stmt::SetField {
+                        var_name: var_name.to_string(),
+                        field_name: field_name.to_string(),
+                        value,
+                        line: nr,
+                    })
+                } else {
+                    self.vars.insert(cel.clone());
+                    Ok(Stmt::Set {
+                        name: cel,
+                        value,
+                        line: nr,
+                    })
+                }
+            }
+            "dodaj" => {
+                let (cel, wartosc) = cel_i_reszta(reszta, nr, "dodaj")?;
+                let value = parse_jedno(wartosc, nr)?;
+                if let Some((var_name, field_name)) = cel.split_once('.') {
+                    Ok(Stmt::AddField {
+                        var_name: var_name.to_string(),
+                        field_name: field_name.to_string(),
+                        value,
+                        line: nr,
+                    })
+                } else {
+                    Ok(Stmt::Add {
+                        name: cel,
+                        value,
+                        line: nr,
+                    })
+                }
             }
             "wypisz" => Ok(Stmt::Print {
                 text: reszta.trim_start().to_string(),
@@ -342,7 +477,7 @@ impl Parser {
                     line: nr,
                 })
             }
-            "powtórz" | "dopóki" | "jeśli" => Err(Blad::nowy(
+            "szczur" | "powtórz" | "dopóki" | "jeśli" => Err(Blad::nowy(
                 nr,
                 format!("'{slowo}' otwiera blok i nie może stać w środku 'nomad'"),
             )),
@@ -388,6 +523,15 @@ fn wczytaj_linie(zrodlo: &str) -> Wynik<Vec<Linia>> {
             linie.push(Linia {
                 nr,
                 tekst: String::new(),
+            });
+            continue;
+        }
+
+        // Nagłówek definicji `szczur Nazwa {` nie wymaga średnika po `{`
+        if przycieta.starts_with("szczur ") && przycieta.ends_with('{') {
+            linie.push(Linia {
+                nr,
+                tekst: przycieta.to_string(),
             });
             continue;
         }
@@ -461,6 +605,14 @@ fn poprawna_nazwa(nazwa: &str) -> bool {
     znaki.all(|c| c.is_alphanumeric() || c == '_')
 }
 
+fn poprawny_cel(cel: &str) -> bool {
+    if let Some((a, b)) = cel.split_once('.') {
+        poprawna_nazwa(a) && poprawna_nazwa(b)
+    } else {
+        poprawna_nazwa(cel)
+    }
+}
+
 fn nazwa_i_reszta<'a>(reszta: &'a str, nr: usize, komenda: &str) -> Wynik<(String, &'a str)> {
     let reszta = reszta.trim_start();
     let (nazwa, dalej) = podziel(reszta);
@@ -483,6 +635,30 @@ fn nazwa_i_reszta<'a>(reszta: &'a str, nr: usize, komenda: &str) -> Wynik<(Strin
         ));
     }
     Ok((nazwa.to_string(), dalej.trim_start()))
+}
+
+fn cel_i_reszta<'a>(reszta: &'a str, nr: usize, komenda: &str) -> Wynik<(String, &'a str)> {
+    let reszta = reszta.trim_start();
+    let (cel, dalej) = podziel(reszta);
+    if cel.is_empty() {
+        return Err(Blad::nowy(
+            nr,
+            format!("'{komenda}' potrzebuje nazwy zmiennej (lub zmienna.pole) i wartości"),
+        ));
+    }
+    if !poprawny_cel(cel) {
+        return Err(Blad::nowy(
+            nr,
+            format!("'{cel}' nie jest poprawną nazwą zmiennej ani pola"),
+        ));
+    }
+    if dalej.trim().is_empty() {
+        return Err(Blad::nowy(
+            nr,
+            format!("'{komenda}' potrzebuje wartości po '{cel}'"),
+        ));
+    }
+    Ok((cel.to_string(), dalej.trim_start()))
 }
 
 fn parse_opcje(tekst: &str, nr: usize) -> Wynik<Vec<String>> {
@@ -567,6 +743,7 @@ enum Tok {
     Str(String),
     Ident(String),
     Var(String),
+    Dot,
     Plus,
     Minus,
     Star,
@@ -596,6 +773,7 @@ impl Tok {
             Tok::Str(s) => format!("tekst {s:?}"),
             Tok::Ident(s) => format!("słowo '{s}'"),
             Tok::Var(s) => format!("${s}"),
+            Tok::Dot => "'.'".into(),
             Tok::Plus => "'+'".into(),
             Tok::Minus => "'-'".into(),
             Tok::Star => "'*'".into(),
@@ -683,6 +861,7 @@ impl Lexer {
 
             self.pos += 1;
             match c {
+                '.' => toks.push(Tok::Dot),
                 '+' => toks.push(Tok::Plus),
                 '-' => toks.push(Tok::Minus),
                 '*' => toks.push(Tok::Star),
@@ -1018,7 +1197,17 @@ impl ExprParser {
             Some(Tok::Amp) => {
                 self.pos += 1;
                 match self.bump() {
-                    Some(Tok::Ident(name)) => Ok(Expr::AddrVar(name)),
+                    Some(Tok::Ident(name)) => {
+                        if matches!(self.peek(), Some(Tok::Dot)) {
+                            self.pos += 1;
+                            match self.bump() {
+                                Some(Tok::Ident(field)) => Ok(Expr::AddrField { var: name, field }),
+                                _ => Err(Blad::nowy(self.nr, "po '.' podaj nazwę pola struktury")),
+                            }
+                        } else {
+                            Ok(Expr::AddrVar(name))
+                        }
+                    }
                     Some(Tok::Str(s)) => Ok(Expr::AddrStr(s)),
                     Some(tok) => Err(Blad::nowy(
                         self.nr,
@@ -1042,7 +1231,17 @@ impl ExprParser {
         match self.bump() {
             Some(Tok::Int(v)) => Ok(Expr::Int(v)),
             Some(Tok::Str(s)) => Ok(Expr::Str(s)),
-            Some(Tok::Var(name)) => Ok(Expr::Var(name)),
+            Some(Tok::Var(name)) => {
+                if matches!(self.peek(), Some(Tok::Dot)) {
+                    self.pos += 1;
+                    match self.bump() {
+                        Some(Tok::Ident(field)) => Ok(Expr::FieldGet { var: name, field }),
+                        _ => Err(Blad::nowy(self.nr, "po '.' podaj nazwę pola struktury")),
+                    }
+                } else {
+                    Ok(Expr::Var(name))
+                }
+            }
             Some(Tok::Ident(name)) => Ok(Expr::Str(name)),
             Some(Tok::LParen) => {
                 let expr = self.parse_expr()?;
@@ -1060,15 +1259,63 @@ impl ExprParser {
     }
 }
 
-fn sprawdz_stmts(stmts: &[Stmt], vars: &HashSet<String>) -> Wynik<()> {
+fn sprawdz_stmts(
+    stmts: &[Stmt],
+    vars: &HashSet<String>,
+    structs: &HashMap<String, Vec<StructFieldDef>>,
+) -> Wynik<()> {
     for stmt in stmts {
-        sprawdz_stmt(stmt, vars)?;
+        sprawdz_stmt(stmt, vars, structs)?;
     }
     Ok(())
 }
 
-fn sprawdz_stmt(stmt: &Stmt, vars: &HashSet<String>) -> Wynik<()> {
+fn sprawdz_stmt(
+    stmt: &Stmt,
+    vars: &HashSet<String>,
+    structs: &HashMap<String, Vec<StructFieldDef>>,
+) -> Wynik<()> {
     match stmt {
+        Stmt::StructDef(def) => {
+            for field in &def.fields {
+                sprawdz_expr(&field.default, vars, def.line)?;
+            }
+            Ok(())
+        }
+        Stmt::NewStruct {
+            struct_name, line, ..
+        }
+        | Stmt::SizeOfStruct {
+            struct_name, line, ..
+        } => {
+            if !structs.contains_key(struct_name) {
+                return Err(Blad::nowy(
+                    *line,
+                    format!("struktura szczur '{struct_name}' nie istnieje"),
+                ));
+            }
+            Ok(())
+        }
+        Stmt::SetField {
+            var_name,
+            value,
+            line,
+            ..
+        }
+        | Stmt::AddField {
+            var_name,
+            value,
+            line,
+            ..
+        } => {
+            if !vars.contains(var_name) {
+                return Err(Blad::nowy(
+                    *line,
+                    format!("zmienna struktury '{var_name}' nie istnieje"),
+                ));
+            }
+            sprawdz_expr(value, vars, *line)
+        }
         Stmt::Set { value, line, .. } => sprawdz_expr(value, vars, *line),
         Stmt::Add { name, value, line } => {
             if !vars.contains(name) {
@@ -1084,17 +1331,14 @@ fn sprawdz_stmt(stmt: &Stmt, vars: &HashSet<String>) -> Wynik<()> {
             sprawdz_expr(lo, vars, *line)?;
             sprawdz_expr(hi, vars, *line)
         }
-        Stmt::Choose { line, .. } => {
-            let _ = line;
-            Ok(())
-        }
+        Stmt::Choose { .. } => Ok(()),
         Stmt::Repeat { count, body, line } => {
             sprawdz_expr(count, vars, *line)?;
-            sprawdz_stmts(body, vars)
+            sprawdz_stmts(body, vars, structs)
         }
         Stmt::While { cond, body, line } => {
             sprawdz_expr(cond, vars, *line)?;
-            sprawdz_stmts(body, vars)
+            sprawdz_stmts(body, vars, structs)
         }
         Stmt::If {
             cond,
@@ -1103,12 +1347,12 @@ fn sprawdz_stmt(stmt: &Stmt, vars: &HashSet<String>) -> Wynik<()> {
             line,
         } => {
             sprawdz_expr(cond, vars, *line)?;
-            sprawdz_stmts(then_body, vars)?;
-            sprawdz_stmts(else_body, vars)
+            sprawdz_stmts(then_body, vars, structs)?;
+            sprawdz_stmts(else_body, vars, structs)
         }
         Stmt::Break { .. } | Stmt::Continue { .. } => Ok(()),
         Stmt::Exit { code, line } => sprawdz_expr(code, vars, *line),
-        Stmt::Nomad { inner, .. } => sprawdz_stmt(inner, vars),
+        Stmt::Nomad { inner, .. } => sprawdz_stmt(inner, vars, structs),
         Stmt::Help { .. } | Stmt::Rat { .. } | Stmt::SummonRat { .. } => Ok(()),
         Stmt::Alloc { size, line, .. } => sprawdz_expr(size, vars, *line),
         Stmt::Free { ptr, line } => sprawdz_expr(ptr, vars, *line),
@@ -1130,13 +1374,13 @@ fn sprawdz_stmt(stmt: &Stmt, vars: &HashSet<String>) -> Wynik<()> {
 fn sprawdz_expr(expr: &Expr, vars: &HashSet<String>, line: usize) -> Wynik<()> {
     match expr {
         Expr::Int(_) | Expr::Str(_) | Expr::AddrStr(_) => Ok(()),
-        Expr::Var(name) => {
+        Expr::Var(name) | Expr::FieldGet { var: name, .. } => {
             if !vars.contains(name) {
                 return Err(Blad::nowy(line, format!("zmienna '${name}' nie istnieje")));
             }
             Ok(())
         }
-        Expr::AddrVar(name) => {
+        Expr::AddrVar(name) | Expr::AddrField { var: name, .. } => {
             if !vars.contains(name) {
                 return Err(Blad::nowy(
                     line,
@@ -1181,6 +1425,20 @@ fn sprawdz_tekst(tekst: &str, vars: &HashSet<String>, line: usize) -> Wynik<()> 
         let nazwa: String = znaki[start..i].iter().collect();
         if !vars.contains(&nazwa) {
             return Err(Blad::nowy(line, format!("zmienna '${nazwa}' nie istnieje")));
+        }
+
+        if znaki.get(i) == Some(&'.') {
+            i += 1;
+            let f_start = i;
+            while i < znaki.len() && (znaki[i].is_alphanumeric() || znaki[i] == '_') {
+                i += 1;
+            }
+            if f_start == i {
+                return Err(Blad::nowy(
+                    line,
+                    format!("brak nazwy pola po '${nazwa}.' w 'wypisz'"),
+                ));
+            }
         }
     }
 

@@ -1,0 +1,25 @@
+# Definicja struktury (odpowiednik struct z C).
+szczur Wektor {
+    x 10;
+    y 20;
+};
+
+# Tworzymy instancję struktury.
+nowy_szczur v Wektor;
+wypisz Poczatkowe: x = $v.x, y = $v.y;
+
+# Modyfikacja pól przez kropkę.
+ustaw v.x 42;
+dodaj v.y 8;
+wypisz Po zmianie: x = $v.x, y = $v.y;
+
+# Operacje arytmetyczne i adresy pól.
+ustaw suma $v.x + $v.y;
+wypisz Suma pol: $suma;
+
+ustaw ptr_y &v.y;
+pisz $ptr_y 999;
+wypisz Po zapisie przez wskaznik: $v.y;
+
+rozmiar bajty Wektor;
+wypisz Rozmiar struktury Wektor (w bajtach): $bajty;

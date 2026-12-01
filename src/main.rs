@@ -146,7 +146,13 @@ fn kompiluj<T>(
         .map_err(|e| Blad::bez_linii(format!("nie mogę przeczytać {}: {e}", sciezka.display())))?;
     let sparsowane = parser::parsuj(&zrodlo)?;
     let context = Context::create();
-    let module = codegen::generuj(&context, &sparsowane.program, &sparsowane.vars, seed)?;
+    let module = codegen::generuj(
+        &context,
+        &sparsowane.program,
+        &sparsowane.vars,
+        &sparsowane.structs,
+        seed,
+    )?;
     akcja(&module)
 }
 

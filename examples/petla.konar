@@ -1,0 +1,26 @@
+# Pętle, warunki i licznik.
+ustaw i 1;
+
+dopóki $i <= 5;
+  wypisz Obieg numer $i;
+  dodaj i 1;
+koniec;
+
+powtórz 3;
+  wypisz Trzy razy wystarczy;
+koniec;
+
+jeśli $i == 6;
+  wypisz Licznik doszedł do sześciu.;
+inaczej;
+  wypisz Coś poszło nie tak.;
+koniec;
+
+# Przerwij w środku pętli.
+dopóki 1;
+  dodaj i 1;
+  jeśli $i == 10;
+    przerwij;
+  koniec;
+koniec;
+wypisz Koniec na $i;
